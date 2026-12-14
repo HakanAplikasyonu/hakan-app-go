@@ -44,9 +44,11 @@ test("mükellef özeti: boş belge isteği eylem gösterir, hata 0 yazmaz (#710)
   await expect(tasks.getByText("Belge istekleri yüklenemedi")).toBeVisible({
     timeout: 30_000,
   });
-  await expect(
-    page.getByRole("link", { name: /Açık belge isteği/ }),
-  ).toContainText("–");
+  // #1167 UX: sayaç listesi kalktı; "Sıradaki iş" şeridi istek sayısı
+  // bilinmeden geciken istek yazmaz.
+  const strip = page.getByTestId("engagement-next-strip");
+  await expect(strip).toBeVisible();
+  await expect(strip).not.toContainText("Süresi geçen belge isteği");
 
   // Yeniden dene: boş durum ne işe yaradığını söyler ve uyarılara götürür.
   await page.unroute("**/document-tasks?**");

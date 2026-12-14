@@ -34,7 +34,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { ErrorState } from "@/components/common/error-state";
-import { TacRozeti, type TacDurumu } from "@/components/hakan";
+import type { TacDurumu } from "@/components/hakan";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Permission } from "@/config/permissions";
 import { routes } from "@/config/routes";
@@ -691,127 +691,8 @@ export const EngagementTabs = memo(function EngagementTabs({
   );
 });
 
-/**
- * Dönem şeridi: son altı dönem, her biri bir taç (veri · onay · aktarım).
- * Bir döneme basınca ofisin global dönemi o olur; seçili dönem vurgulu.
- */
-/**
- * Dönem şeridi. "Tüm dönemler" seçiliyken hiçbir ay seçili görünmez (#710):
- * eskiden beyan ayı seçili gibi duruyor, ama sekmeler bütün dönemleri
- * listeliyordu (şeritte "3 açık uyarı", listede 17). Seçim satırı ne
- * gösterildiğini söyler ve seçim tek tıkla kaldırılır.
- */
-const PeriodStrip = memo(function PeriodStrip({
-  cells,
-  selected,
-  onPick,
-  onAll,
-}: {
-  cells: Cell[];
-  selected: string | undefined;
-  onPick: (period: string) => void;
-  onAll: () => void;
-}) {
-  const { t, locale } = useLocale();
-  // Dönemin ayı: UTC gece yarısı, tarayıcının saat dilimi ayı kaydırmaz.
-  const month = (p: string) =>
-    dayLabel(`${p}-01`, locale, {
-      month: "short",
-      year: "2-digit",
-    });
-  return (
-    <section
-      aria-labelledby="period-strip-title"
-      className="bg-surface border-line rounded-xl border p-4 md:p-5"
-    >
-      <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2
-          id="period-strip-title"
-          className="font-display text-base font-bold"
-        >
-          {t("office.engagement.strip_title")}
-        </h2>
-        <span className="text-text-3 text-xs">
-          {t("office.engagement.strip_hint")}
-        </span>
-        <span
-          className="text-text-2 ms-auto flex items-center gap-2 text-xs"
-          data-testid="period-strip-scope"
-        >
-          {selected ? (
-            <>
-              {t("office.engagement.strip_scope_one", {
-                period: periodLabel(selected, locale),
-              })}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 max-md:min-h-11"
-                onClick={onAll}
-              >
-                {t("office.engagement.strip_show_all")}
-              </Button>
-            </>
-          ) : (
-            t("office.engagement.strip_scope_all")
-          )}
-        </span>
-      </div>
-      <ol className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-        {cells.map((cell) => {
-          const { durum, key } = periodCrown(cell);
-          const on = cell.period === selected;
-          const label = t(`office.engagement.state_${key}`);
-          return (
-            <li key={cell.period}>
-              <Button
-                variant="ghost"
-                aria-pressed={on}
-                onClick={() => onPick(cell.period)}
-                className={cn(
-                  "h-auto min-h-11 w-full flex-col gap-2 rounded-xl px-1.5 py-3 font-normal whitespace-normal transition-colors",
-                  on
-                    ? "bg-brand-tint hover:bg-brand-tint outline-brand outline-[1.5px]"
-                    : "hover:bg-surface-2",
-                )}
-              >
-                <span className="font-mono text-xs tabular-nums">
-                  {month(cell.period)}
-                </span>
-                {/* Ad görünür metinden gelir (ay · durum); rozet tekrar okunmaz. */}
-                <span aria-hidden>
-                  <TacRozeti durum={durum} boyut={30} />
-                </span>
-                <span
-                  className={cn(
-                    "text-center text-xs leading-tight",
-                    key === "blocked"
-                      ? "text-danger font-semibold"
-                      : "text-text-2",
-                  )}
-                >
-                  {label}
-                  {cell.open_blockers ? ` · ${cell.open_blockers}` : ""}
-                </span>
-                {/* Dönemde kalan açık uyarı (engelleyenler dâhil, #529). */}
-                {cell.open_warnings > 0 ? (
-                  <span className="text-text-3 text-center text-[11px] leading-tight tabular-nums">
-                    {t("office.engagement.strip_open_warnings", {
-                      count: cell.open_warnings,
-                    })}
-                  </span>
-                ) : null}
-              </Button>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
-});
-
 /** Ay çipinin durum rengi (taçla aynı anlam). */
-const CHIP_DOT: Record<string, string> = {
+export const CHIP_DOT: Record<string, string> = {
   locked: "bg-step-done",
   blocked: "bg-status-blocking",
   pending: "bg-status-warning",
@@ -822,18 +703,27 @@ const CHIP_DOT: Record<string, string> = {
 };
 
 /**
- * Ay ekranındaki dönem şeridi (#1167 UX): tek satır ay çipleri. Çip ayın
+ * Dönem şeridi (#1167 UX): tek satır ay çipleri, her sekmede aynı. Çip ayın
  * kısa adı ve durum noktasıdır; durum ve açık uyarı sayısı adında okunur
- * ve ipucunda görünür (sayı çipte yazmaz: ayın sayıları tür sekmelerinde). Seçim üst çubuktaki ofis dönemidir (tek kaynak).
+ * ve ipucunda görünür (sayı çipte yazmaz: ayın sayıları sekmelerde ve
+ * Özet'in başlık şeridinde). Seçim üst çubuktaki ofis dönemidir (tek
+ * kaynak).
+ *
+ * `onAll` (Ay ekranı dışındaki sekmeler): "Tüm dönemler" seçiliyken hiçbir
+ * ay basılı görünmez (#710); satır ne gösterildiğini söyler ve seçim tek
+ * tıkla kaldırılır.
  */
 const CompactPeriodStrip = memo(function CompactPeriodStrip({
   cells,
   current,
   onPick,
+  onAll,
 }: {
   cells: Cell[];
   current: string | undefined;
   onPick: (period: string) => void;
+  /** Verilirse kapsam satırı ve "Tüm dönemleri göster". */
+  onAll?: () => void;
 }) {
   const { t, locale } = useLocale();
   const month = (p: string) =>
@@ -841,8 +731,11 @@ const CompactPeriodStrip = memo(function CompactPeriodStrip({
   return (
     <section
       aria-labelledby="period-strip-title"
-      className="flex min-w-0 items-center gap-2"
-      data-testid="period-strip-compact"
+      className={cn(
+        "flex min-w-0 items-center",
+        onAll ? "flex-wrap gap-x-3 gap-y-1" : "gap-2",
+      )}
+      data-testid={onAll ? "period-strip-chips" : "period-strip-compact"}
     >
       <h2 id="period-strip-title" className="sr-only">
         {t("office.engagement.strip_title")}
@@ -869,7 +762,8 @@ const CompactPeriodStrip = memo(function CompactPeriodStrip({
                   variant="ghost"
                   size="sm"
                   aria-pressed={on}
-                  aria-label={name}
+                  // Diğer sekmelerde ad görünür metinden ("Eki 26 · durum").
+                  aria-label={onAll ? undefined : name}
                   onClick={() => onPick(cell.period)}
                   className={cn(
                     "h-8 gap-1.5 rounded-full border px-3 text-xs font-medium max-md:min-h-11",
@@ -885,12 +779,42 @@ const CompactPeriodStrip = memo(function CompactPeriodStrip({
                   <span className="font-mono tabular-nums">
                     {month(cell.period)}
                   </span>
+                  {onAll ? (
+                    <span className="sr-only">
+                      {" · "}
+                      {[label, warnings].filter(Boolean).join(" · ")}
+                    </span>
+                  ) : null}
                 </Button>
               </Hint>
             </li>
           );
         })}
       </ol>
+      {onAll ? (
+        <span
+          className="text-text-2 ms-auto flex items-center gap-2 text-xs"
+          data-testid="period-strip-scope"
+        >
+          {current ? (
+            <>
+              {t("office.engagement.strip_scope_one", {
+                period: periodLabel(current, locale),
+              })}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 max-md:min-h-11"
+                onClick={onAll}
+              >
+                {t("office.engagement.strip_show_all")}
+              </Button>
+            </>
+          ) : (
+            t("office.engagement.strip_scope_all")
+          )}
+        </span>
+      ) : null}
     </section>
   );
 });
@@ -993,14 +917,15 @@ export function EngagementLayout({
             onPick={setPeriod}
           />
         ) : row ? (
-          <PeriodStrip
+          // Diğer sekmeler aynı çipler; "Tüm dönemler" iken hiçbiri basılı değil.
+          <CompactPeriodStrip
             cells={cells}
-            selected={selected}
+            current={selected}
             onPick={setPeriod}
             onAll={showAll}
           />
         ) : matrix.isLoading ? (
-          <Skeleton className={onMonth ? "h-8 w-full" : "h-24 w-full"} />
+          <Skeleton className="h-8 w-full" />
         ) : null}
         {period && cells.find((c) => c.period === period)?.locked ? (
           <LockedPeriodNote engagement={engagement} period={period} />
