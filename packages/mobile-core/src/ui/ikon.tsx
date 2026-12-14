@@ -32,6 +32,8 @@ export const ikonYollari = {
   bulutYok: 'M2 2l20 20M5.8 5.8A6 6 0 004 10.5 4.5 4.5 0 006.5 19H17m3.6-2.3A4 4 0 0018 9.1h-.5A7 7 0 009.3 4.2',
   kilit: 'M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 017 0V11',
   eposta: 'M3 5h18v14H3zM3 6l9 7 9-7',
+  // HAKAN Asistan (#1167): sohbet balonu ve parıltı.
+  asistan: 'M4 5h11v8H8l-4 3.5zM18 3v4M16 5h4M18.5 12v3M17 13.5h3',
 } as const;
 
 export type IkonAdi = keyof typeof ikonYollari;

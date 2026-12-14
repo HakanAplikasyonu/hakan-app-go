@@ -36,8 +36,8 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Mükellefin vergi levhasının fotoğrafını çekip bilgilerini okumak için kamera kullanılır.",
-          "photosPermission": "Galerideki vergi levhası fotoğrafını seçip bilgilerini okumak için kullanılır.",
+          "cameraPermission": "Mükellefin vergi levhasının, fişlerinin ve belgelerinin fotoğrafını çekip okumak ve doğru mükellefe kaydetmek için kamera kullanılır.",
+          "photosPermission": "Galerideki vergi levhası, fiş ve belge fotoğraflarını seçip okumak ve doğru mükellefe kaydetmek için kullanılır.",
           "microphonePermission": false
         }
       ],
