@@ -302,6 +302,37 @@ type AppSetting struct {
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 }
 
+type AsistanAction struct {
+	ID             int64              `json:"id"`
+	Uuid           uuid.UUID          `json:"uuid"`
+	OrganizationID int64              `json:"organization_id"`
+	UserID         int64              `json:"user_id"`
+	MessageID      pgtype.Int8        `json:"message_id"`
+	Kind           string             `json:"kind"`
+	EngagementID   int64              `json:"engagement_id"`
+	Params         []byte             `json:"params"`
+	Status         string             `json:"status"`
+	Result         []byte             `json:"result"`
+	DecidedAt      pgtype.Timestamptz `json:"decided_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type AsistanMessage struct {
+	ID              int64              `json:"id"`
+	Uuid            uuid.UUID          `json:"uuid"`
+	OrganizationID  int64              `json:"organization_id"`
+	UserID          int64              `json:"user_id"`
+	Role            string             `json:"role"`
+	Text            string             `json:"text"`
+	Payload         []byte             `json:"payload"`
+	BatchKey        pgtype.Text        `json:"batch_key"`
+	AgentDocumentID pgtype.Int8        `json:"agent_document_id"`
+	ArchivedAt      pgtype.Timestamptz `json:"archived_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Attachment struct {
 	ID          int64              `json:"id"`
 	Uuid        uuid.UUID          `json:"uuid"`

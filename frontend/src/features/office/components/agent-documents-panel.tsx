@@ -50,6 +50,8 @@ const KINDS: AgentDocumentKind[] = [
   "account_plan",
   "foreign_invoice",
   "receipt",
+  "bank_statement",
+  "e_invoice",
 ];
 
 const kindKey: Record<AgentDocument["kind"], string> = {
@@ -59,6 +61,8 @@ const kindKey: Record<AgentDocument["kind"], string> = {
   account_plan: "office.agents.docs_kind_account_plan",
   foreign_invoice: "office.agents.docs_kind_foreign_invoice",
   receipt: "office.agents.docs_kind_receipt",
+  bank_statement: "office.agents.docs_kind_bank_statement",
+  e_invoice: "office.agents.docs_kind_e_invoice",
 };
 
 const panelTable: DataTableFeatures = {

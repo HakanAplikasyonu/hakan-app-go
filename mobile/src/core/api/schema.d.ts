@@ -7675,6 +7675,284 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenant/asistan/messages": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's assistant chat (also the polling fallback)
+         * @description Requires `tenant.engagements.read` (#1167). The caller's own chat,
+         *     oldest first: the latest `limit` messages, or with `after` only the
+         *     messages after that one (a client without SSE polls this with its
+         *     last message's uuid). File cards change in place (a question is
+         *     answered), so a client re-reads the chat after answering. Web and
+         *     the mobile office app use the same contract.
+         */
+        get: operations["listAsistanMessages"];
+        put?: never;
+        /**
+         * Ask the assistant (JSON, or a server-sent event stream)
+         * @description Requires `tenant.engagements.read` (#1167). The question is stored
+         *     and answered by the office's AI provider with read tools (falling
+         *     back to keyword rules without a provider or when it fails;
+         *     `planner` says which). Every tool checks the caller's own
+         *     permission and engagement access. A change (coding expenses,
+         *     asking the taxpayer for documents) is only proposed: the answer
+         *     carries an `action` card that the user confirms through
+         *     `/actions/{actionUuid}/confirm`. Nothing is written to Luca, sent
+         *     to GİB or sent to outside parties by e-mail / SMS / WhatsApp.
+         *
+         *     `engagement_uuid` / `period`: where the chat was opened; the
+         *     question's default taxpayer and month.
+         *
+         *     With `Accept: text/event-stream` the answer streams as SSE over
+         *     plain HTTP: `user` (the stored question, a Message), `status`
+         *     ({text}: what is being read), `delta` ({text}: answer text),
+         *     `message` (the stored answer, a Message), `done` ({ok}); a failure
+         *     sends `error` ({code, message}) instead. Without that header the
+         *     answer is JSON (201); a client that cannot stream uses that or
+         *     polls `GET /messages?after=`.
+         */
+        post: operations["askAsistan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/asistan/conversation/archive": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a new chat (the old messages are archived)
+         * @description Requires `tenant.engagements.read` (#1167). Only the caller's own chat.
+         */
+        post: operations["archiveAsistanConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/asistan/files": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Drop a file into the chat; it is recognised and routed
+         * @description Requires `tenant.engagements.read` (#1167); each file kind then
+         *     needs the permission of its screen (receipts, bank, invoices,
+         *     payroll or account plan write) and access to the engagement, as a
+         *     manual upload would (without it the card waits with the reason).
+         *     One file per request: a client sends a drop's files side by side
+         *     (the web app three at a time) with the same `batch`, then closes
+         *     the batch for the summary line.
+         *
+         *     Accepted: photos (JPEG, PNG, HEIC from a phone camera), PDF, UBL
+         *     XML, ZIP (unpacked: every entry is routed and gets its own card),
+         *     XLSX, CSV, TXT / MT940. The kind is read from the content (Z
+         *     report, expense or fuel receipt, purchase invoice, bank statement,
+         *     e-invoice, payroll dump, trial balance, account plan, foreign
+         *     invoice); the taxpayer from the VKN / TCKN in the file, else the
+         *     chat's `engagement_uuid`, else the card asks; the month from the
+         *     document date. A file already sent answers a card with state
+         *     `duplicate`. A file that cannot be placed waits with a `question`
+         *     (kind, then taxpayer, then month), answered through
+         *     `/files/{messageUuid}/resolve`.
+         */
+        post: operations["uploadAsistanFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/asistan/files/{messageUuid}/resolve": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                /** @description The file card's message_uuid */
+                messageUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer a file card's question
+         * @description Requires `tenant.engagements.read` (#1167) and, for the import, the
+         *     kind's permission. A partial answer (only the kind) is kept and
+         *     the next question is returned; with the kind and the taxpayer
+         *     known the file goes to its intake and the card answers `imported`
+         *     (or `failed` / `needs_match` with the reason). `dismiss` closes the
+         *     card; the file stays in the agent documents list.
+         */
+        post: operations["resolveAsistanFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/asistan/batches/{batch}/close": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                batch: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write a drop's summary line
+         * @description Requires `tenant.engagements.read` (#1167). After the last file of
+         *     a drop: an assistant message such as "12 dosya: 5 masraf, 3 Z
+         *     raporu, 1 banka ekstresi (48 hareket), 2 e-fatura, 1 tanınmadı".
+         *     A batch without files is 404.
+         */
+        post: operations["closeAsistanBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/asistan/actions/{actionUuid}/confirm": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                actionUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a proposed change (the confirm card)
+         * @description Requires `tenant.engagements.read` (#1167), the action's own
+         *     permission (`tenant.receipts.write` to code expenses,
+         *     `tenant.doc_tasks.write` to ask for documents; 403 otherwise) and
+         *     access to the engagement. Runs the existing service (expense
+         *     posting; missing document request in the taxpayer app, no SMS or
+         *     e-mail); items it refuses (locked period, approved journal) are
+         *     reported in `result`. Only the caller's own actions; a decided one
+         *     is 409.
+         */
+        post: operations["confirmAsistanAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/asistan/actions/{actionUuid}/cancel": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                actionUuid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a proposed change
+         * @description Requires `tenant.engagements.read` (#1167). Only the caller's own actions; a decided one is 409.
+         */
+        post: operations["cancelAsistanAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenant/asistan/taxpayers": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Taxpayers for a file card's "Hangi mükellef?" picker
+         * @description Requires `tenant.engagements.read` (#1167). The active engagements the caller reaches, matched by title or tax id.
+         */
+        get: operations["listAsistanTaxpayers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenant/copilot/plans": {
         parameters: {
             query?: never;
@@ -24397,6 +24675,201 @@ export interface components {
             };
             meta: components["schemas"]["ResponseMeta"];
         };
+        /**
+         * @description What the file is (a question's answer): a receipt kind or a document kind
+         * @enum {string}
+         */
+        AsistanFileKindAnswer: "" | "z_report" | "expense_receipt" | "fuel_receipt" | "purchase_invoice" | "receipt" | "bank_statement" | "e_invoice" | "payroll" | "trial_balance" | "account_plan" | "foreign_invoice";
+        AsistanLink: {
+            /** @enum {string} */
+            screen: "month" | "expenses" | "z_reports" | "bank" | "invoices" | "payroll" | "trial_balance" | "account_plan" | "documents" | "report" | "foreign_invoices" | "agent_documents";
+            /** Format: uuid */
+            engagement_uuid?: string;
+            /** @description YYYY-MM */
+            period?: string;
+            label: string;
+        };
+        /** @description What the intake did (only the fields of the file's kind) */
+        AsistanFileDetail: {
+            receipt_kind?: string;
+            /** @description draft | failed | processing | duplicate */
+            receipt_status?: string;
+            draft_type?: string;
+            /** Format: uuid */
+            draft_uuid?: string;
+            /** @description imported | pending | replayed */
+            bank_status?: string;
+            bank_lines?: number;
+            bank_inserted?: number;
+            bank_reason?: string;
+            invoice_status?: string;
+            invoice_total?: number;
+            invoice_added?: number;
+            invoice_duplicate?: number;
+            invoice_failed?: number;
+        };
+        AsistanQuestion: {
+            /** @enum {string} */
+            code: "kind" | "taxpayer" | "period";
+            text: string;
+            options: {
+                value: string;
+                label: string;
+            }[];
+        };
+        AsistanFileCard: {
+            /**
+             * Format: uuid
+             * @description The agent document
+             */
+            uuid: string;
+            file_name: string;
+            /** Format: int64 */
+            size_bytes: number;
+            /** @enum {string} */
+            kind: "" | "unknown" | "payroll" | "trial_balance" | "account_plan" | "foreign_invoice" | "receipt" | "bank_statement" | "e_invoice";
+            /** @enum {string} */
+            category: "z_report" | "expense" | "fuel" | "purchase_invoice" | "receipt" | "bank_statement" | "e_invoice" | "payroll" | "trial_balance" | "account_plan" | "foreign_invoice" | "unknown";
+            /** @enum {string} */
+            state: "imported" | "needs_match" | "failed" | "dismissed" | "duplicate";
+            /** @description Z raporu · Atlas Gıda · Ekim 2026 */
+            title: string;
+            note: string;
+            /** Format: uuid */
+            engagement_uuid: string | null;
+            taxpayer_title: string;
+            period: string | null;
+            /** Format: uuid */
+            result_uuid: string | null;
+            link: components["schemas"]["AsistanLink"] | null;
+            question: components["schemas"]["AsistanQuestion"] | null;
+            /** @description Bank movements or invoices added */
+            count: number;
+            detail: components["schemas"]["AsistanFileDetail"] | null;
+            batch: string;
+            /** Format: uuid */
+            message_uuid: string;
+        };
+        AsistanListItem: {
+            title: string;
+            subtitle: string;
+            value: string;
+            link: components["schemas"]["AsistanLink"] | null;
+        };
+        AsistanAction: {
+            /** Format: uuid */
+            uuid: string;
+            /** @enum {string} */
+            kind: "code_expenses" | "request_documents";
+            /** @enum {string} */
+            status: "pending" | "done" | "failed" | "cancelled";
+            title: string;
+            summary: string;
+            items: components["schemas"]["AsistanListItem"][];
+            count: number;
+            confirm_label: string;
+            /** Format: uuid */
+            engagement_uuid: string;
+            taxpayer_title: string;
+            period: string;
+            result: string;
+            link: components["schemas"]["AsistanLink"] | null;
+        };
+        AsistanStat: {
+            label: string;
+            value: string;
+            /** @enum {string} */
+            tone: "" | "good" | "warn" | "bad" | "neutral";
+        };
+        AsistanChoice: {
+            label: string;
+            /** @description The message the button sends */
+            send: string;
+        };
+        AsistanCard: {
+            /** @enum {string} */
+            type: "stats" | "list" | "action" | "choices";
+            title: string;
+            stats?: components["schemas"]["AsistanStat"][];
+            items?: components["schemas"]["AsistanListItem"][];
+            more?: number;
+            options?: components["schemas"]["AsistanChoice"][];
+            action?: components["schemas"]["AsistanAction"];
+            link?: components["schemas"]["AsistanLink"];
+        };
+        AsistanMessage: {
+            /** Format: uuid */
+            uuid: string;
+            /** @enum {string} */
+            role: "user" | "assistant" | "file";
+            text: string;
+            /** Format: date-time */
+            created_at: string;
+            batch?: string;
+            file?: components["schemas"]["AsistanFileCard"];
+            cards: components["schemas"]["AsistanCard"][];
+            suggestions: string[];
+            /** @enum {string} */
+            planner?: "ai" | "rules";
+        };
+        EnvelopeAsistanConversation: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                items: components["schemas"]["AsistanMessage"][];
+                /** @description Answers come from the AI provider */
+                ai: boolean;
+                suggestions: string[];
+            };
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeAsistanAnswer: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                user: components["schemas"]["AsistanMessage"];
+                reply: components["schemas"]["AsistanMessage"];
+            };
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeAsistanMessage: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["AsistanMessage"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeAsistanUpload: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                items: components["schemas"]["AsistanFileCard"][];
+            };
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeAsistanFileCard: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["AsistanFileCard"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeAsistanAction: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["AsistanAction"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        EnvelopeAsistanTaxpayers: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                items: {
+                    /** Format: uuid */
+                    engagement_uuid: string;
+                    title: string;
+                }[];
+            };
+            meta: components["schemas"]["ResponseMeta"];
+        };
         AgentDocument: {
             /** Format: uuid */
             uuid: string;
@@ -24406,7 +24879,7 @@ export interface components {
             /** Format: int64 */
             size_bytes: number;
             /** @enum {string} */
-            kind: "unknown" | "payroll" | "trial_balance" | "account_plan" | "foreign_invoice" | "receipt";
+            kind: "unknown" | "payroll" | "trial_balance" | "account_plan" | "foreign_invoice" | "receipt" | "bank_statement" | "e_invoice";
             /** @description YYYY-MM */
             period: string | null;
             /** @enum {string} */
@@ -24431,6 +24904,7 @@ export interface components {
             /** Format: date-time */
             resolved_at: string | null;
             replayed: boolean;
+            detail?: components["schemas"]["AsistanFileDetail"];
         };
         EnvelopeAgentDocument: {
             /** @enum {boolean} */
@@ -48169,6 +48643,374 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    listAsistanMessages: {
+        parameters: {
+            query?: {
+                /** @description Only the messages after this one */
+                after?: string;
+                limit?: number;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAsistanConversation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+            /** @description ASISTAN_UNAVAILABLE: the assistant is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    askAsistan: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                    /** Format: uuid */
+                    engagement_uuid?: string | null;
+                    period?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description SSE stream (Accept: text/event-stream) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description The stored question and the answer */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAsistanAnswer"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+            /** @description ASISTAN_UNAVAILABLE: the assistant is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    archiveAsistanConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archived */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+            /** @description ASISTAN_UNAVAILABLE: the assistant is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    uploadAsistanFile: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** @description Client id of the drop (groups the cards and the summary) */
+                    batch?: string;
+                    /**
+                     * Format: uuid
+                     * @description The chat's taxpayer (where it was opened)
+                     */
+                    engagement_uuid?: string;
+                    /** @description YYYY-MM; the chat's month */
+                    period?: string;
+                    kind?: components["schemas"]["AsistanFileKindAnswer"];
+                    /** @enum {string} */
+                    receipt_kind?: "" | "z_report" | "expense_receipt" | "fuel_receipt" | "purchase_invoice";
+                };
+            };
+        };
+        responses: {
+            /** @description The file's card(s) (a ZIP gives one per entry) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAsistanUpload"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            /** @description UPLOAD_TOO_LARGE */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    resolveAsistanFile: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                /** @description The file card's message_uuid */
+                messageUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    engagement_uuid?: string | null;
+                    kind?: components["schemas"]["AsistanFileKindAnswer"];
+                    /** @enum {string} */
+                    receipt_kind?: "" | "z_report" | "expense_receipt" | "fuel_receipt" | "purchase_invoice";
+                    /** @description YYYY-MM */
+                    period?: string;
+                    dismiss?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The updated card */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAsistanFileCard"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    closeAsistanBatch: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                batch: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary message */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAsistanMessage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    confirmAsistanAction: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                actionUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The decided action */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAsistanAction"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    cancelAsistanAction: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path: {
+                actionUuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cancelled action */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAsistanAction"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listAsistanTaxpayers: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+            };
+            header: {
+                /**
+                 * @description Organization of a `/v1/tenant/*` request: its slug (preferred, readable
+                 *     in logs) or uuid. The BFF forwards it on `/api/v1/tenant/*` only.
+                 */
+                "X-Organization": components["parameters"]["XOrganization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taxpayers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvelopeAsistanTaxpayers"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantForbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     listCopilotPlans: {
         parameters: {
             query?: {
@@ -48774,9 +49616,14 @@ export interface operations {
                     /** Format: uuid */
                     engagement_uuid: string;
                     /** @enum {string} */
-                    kind: "payroll" | "trial_balance" | "account_plan" | "foreign_invoice" | "receipt";
+                    kind: "payroll" | "trial_balance" | "account_plan" | "foreign_invoice" | "receipt" | "bank_statement" | "e_invoice";
                     /** @description YYYY-MM; empty keeps the period read from the file */
                     period?: string;
+                    /**
+                     * @description Receipt hint for kind receipt (#1167)
+                     * @enum {string}
+                     */
+                    receipt_kind?: "" | "z_report" | "expense_receipt" | "fuel_receipt" | "purchase_invoice";
                 };
             };
         };

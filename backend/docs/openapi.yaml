@@ -41,6 +41,8 @@ servers:
 tags:
   - name: Copilot
     description: Sıradaki iş akışı ve onaylı aksiyon komut çubuğu (#392)
+  - name: Asistan
+    description: HAKAN Asistan — dosya yönlendiren ve soru yanıtlayan sohbet (#1167)
   - name: Payroll
     description: Personel, bordro ve SGK primleri (#382)
   - name: TaxReturns
@@ -10209,6 +10211,314 @@ paths:
         "403": { $ref: "#/components/responses/EngagementForbidden" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /v1/tenant/asistan/messages:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Asistan]
+      operationId: listAsistanMessages
+      summary: The caller's assistant chat (also the polling fallback)
+      description: |
+        Requires `tenant.engagements.read` (#1167). The caller's own chat,
+        oldest first: the latest `limit` messages, or with `after` only the
+        messages after that one (a client without SSE polls this with its
+        last message's uuid). File cards change in place (a question is
+        answered), so a client re-reads the chat after answering. Web and
+        the mobile office app use the same contract.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: after, in: query, schema: { type: string, format: uuid }, description: "Only the messages after this one" }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 200 } }
+      responses:
+        "200":
+          description: Conversation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAsistanConversation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { description: "ASISTAN_UNAVAILABLE: the assistant is not configured" }
+    post:
+      tags: [Asistan]
+      operationId: askAsistan
+      summary: Ask the assistant (JSON, or a server-sent event stream)
+      description: |
+        Requires `tenant.engagements.read` (#1167). The question is stored
+        and answered by the office's AI provider with read tools (falling
+        back to keyword rules without a provider or when it fails;
+        `planner` says which). Every tool checks the caller's own
+        permission and engagement access. A change (coding expenses,
+        asking the taxpayer for documents) is only proposed: the answer
+        carries an `action` card that the user confirms through
+        `/actions/{actionUuid}/confirm`. Nothing is written to Luca, sent
+        to GİB or sent to outside parties by e-mail / SMS / WhatsApp.
+
+        `engagement_uuid` / `period`: where the chat was opened; the
+        question's default taxpayer and month.
+
+        With `Accept: text/event-stream` the answer streams as SSE over
+        plain HTTP: `user` (the stored question, a Message), `status`
+        ({text}: what is being read), `delta` ({text}: answer text),
+        `message` (the stored answer, a Message), `done` ({ok}); a failure
+        sends `error` ({code, message}) instead. Without that header the
+        answer is JSON (201); a client that cannot stream uses that or
+        polls `GET /messages?after=`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 1000 }
+                engagement_uuid: { type: [string, "null"], format: uuid }
+                period: { type: string, pattern: "^([0-9]{4}-(0[1-9]|1[0-2]))?$" }
+      responses:
+        "200":
+          description: "SSE stream (Accept: text/event-stream)"
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "201":
+          description: The stored question and the answer
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAsistanAnswer" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { description: "ASISTAN_UNAVAILABLE: the assistant is not configured" }
+
+  /v1/tenant/asistan/conversation/archive:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Asistan]
+      operationId: archiveAsistanConversation
+      summary: Start a new chat (the old messages are archived)
+      description: Requires `tenant.engagements.read` (#1167). Only the caller's own chat.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Archived }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { description: "ASISTAN_UNAVAILABLE: the assistant is not configured" }
+
+  /v1/tenant/asistan/files:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    post:
+      tags: [Asistan]
+      operationId: uploadAsistanFile
+      summary: Drop a file into the chat; it is recognised and routed
+      description: |
+        Requires `tenant.engagements.read` (#1167); each file kind then
+        needs the permission of its screen (receipts, bank, invoices,
+        payroll or account plan write) and access to the engagement, as a
+        manual upload would (without it the card waits with the reason).
+        One file per request: a client sends a drop's files side by side
+        (the web app three at a time) with the same `batch`, then closes
+        the batch for the summary line.
+
+        Accepted: photos (JPEG, PNG, HEIC from a phone camera), PDF, UBL
+        XML, ZIP (unpacked: every entry is routed and gets its own card),
+        XLSX, CSV, TXT / MT940. The kind is read from the content (Z
+        report, expense or fuel receipt, purchase invoice, bank statement,
+        e-invoice, payroll dump, trial balance, account plan, foreign
+        invoice); the taxpayer from the VKN / TCKN in the file, else the
+        chat's `engagement_uuid`, else the card asks; the month from the
+        document date. A file already sent answers a card with state
+        `duplicate`. A file that cannot be placed waits with a `question`
+        (kind, then taxpayer, then month), answered through
+        `/files/{messageUuid}/resolve`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                batch: { type: string, maxLength: 64, description: "Client id of the drop (groups the cards and the summary)" }
+                engagement_uuid: { type: string, format: uuid, description: "The chat's taxpayer (where it was opened)" }
+                period: { type: string, description: "YYYY-MM; the chat's month" }
+                kind: { $ref: "#/components/schemas/AsistanFileKindAnswer" }
+                receipt_kind: { type: string, enum: ["", z_report, expense_receipt, fuel_receipt, purchase_invoice] }
+      responses:
+        "201":
+          description: The file's card(s) (a ZIP gives one per entry)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAsistanUpload" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "413": { description: "UPLOAD_TOO_LARGE" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/StorageUnavailable" }
+
+  /v1/tenant/asistan/files/{messageUuid}/resolve:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: messageUuid, in: path, required: true, schema: { type: string, format: uuid }, description: "The file card's message_uuid" }
+    post:
+      tags: [Asistan]
+      operationId: resolveAsistanFile
+      summary: Answer a file card's question
+      description: |
+        Requires `tenant.engagements.read` (#1167) and, for the import, the
+        kind's permission. A partial answer (only the kind) is kept and
+        the next question is returned; with the kind and the taxpayer
+        known the file goes to its intake and the card answers `imported`
+        (or `failed` / `needs_match` with the reason). `dismiss` closes the
+        card; the file stays in the agent documents list.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                engagement_uuid: { type: [string, "null"], format: uuid }
+                kind: { $ref: "#/components/schemas/AsistanFileKindAnswer" }
+                receipt_kind: { type: string, enum: ["", z_report, expense_receipt, fuel_receipt, purchase_invoice] }
+                period: { type: string, description: "YYYY-MM" }
+                dismiss: { type: boolean }
+      responses:
+        "200":
+          description: The updated card
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAsistanFileCard" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/StorageUnavailable" }
+
+  /v1/tenant/asistan/batches/{batch}/close:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: batch, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [Asistan]
+      operationId: closeAsistanBatch
+      summary: Write a drop's summary line
+      description: |
+        Requires `tenant.engagements.read` (#1167). After the last file of
+        a drop: an assistant message such as "12 dosya: 5 masraf, 3 Z
+        raporu, 1 banka ekstresi (48 hareket), 2 e-fatura, 1 tanınmadı".
+        A batch without files is 404.
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: The summary message
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAsistanMessage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/asistan/actions/{actionUuid}/confirm:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: actionUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Asistan]
+      operationId: confirmAsistanAction
+      summary: Confirm a proposed change (the confirm card)
+      description: |
+        Requires `tenant.engagements.read` (#1167), the action's own
+        permission (`tenant.receipts.write` to code expenses,
+        `tenant.doc_tasks.write` to ask for documents; 403 otherwise) and
+        access to the engagement. Runs the existing service (expense
+        posting; missing document request in the taxpayer app, no SMS or
+        e-mail); items it refuses (locked period, approved journal) are
+        reported in `result`. Only the caller's own actions; a decided one
+        is 409.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The decided action
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAsistanAction" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/asistan/actions/{actionUuid}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+      - { name: actionUuid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Asistan]
+      operationId: cancelAsistanAction
+      summary: Cancel a proposed change
+      description: Requires `tenant.engagements.read` (#1167). Only the caller's own actions; a decided one is 409.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The cancelled action
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAsistanAction" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /v1/tenant/asistan/taxpayers:
+    parameters:
+      - $ref: "#/components/parameters/XOrganization"
+    get:
+      tags: [Asistan]
+      operationId: listAsistanTaxpayers
+      summary: Taxpayers for a file card's "Hangi mükellef?" picker
+      description: Requires `tenant.engagements.read` (#1167). The active engagements the caller reaches, matched by title or tax id.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 20, default: 20 } }
+      responses:
+        "200":
+          description: Taxpayers
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvelopeAsistanTaxpayers" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/TenantForbidden" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /v1/tenant/copilot/plans:
     parameters:
       - $ref: "#/components/parameters/XOrganization"
@@ -10693,8 +11003,9 @@ paths:
               required: [engagement_uuid, kind]
               properties:
                 engagement_uuid: { type: string, format: uuid }
-                kind: { type: string, enum: [payroll, trial_balance, account_plan, foreign_invoice, receipt] }
+                kind: { type: string, enum: [payroll, trial_balance, account_plan, foreign_invoice, receipt, bank_statement, e_invoice] }
                 period: { type: string, description: "YYYY-MM; empty keeps the period read from the file" }
+                receipt_kind: { type: string, enum: ["", z_report, expense_receipt, fuel_receipt, purchase_invoice], description: "Receipt hint for kind receipt (#1167)" }
       responses:
         "200":
           description: OK
@@ -30935,6 +31246,210 @@ components:
               items: { $ref: "#/components/schemas/DesktopAgent" }
         meta: { $ref: "#/components/schemas/ResponseMeta" }
 
+    AsistanFileKindAnswer:
+      type: string
+      description: "What the file is (a question's answer): a receipt kind or a document kind"
+      enum: ["", z_report, expense_receipt, fuel_receipt, purchase_invoice, receipt, bank_statement, e_invoice, payroll, trial_balance, account_plan, foreign_invoice]
+    AsistanLink:
+      type: object
+      required: [screen, label]
+      properties:
+        screen: { type: string, enum: [month, expenses, z_reports, bank, invoices, payroll, trial_balance, account_plan, documents, report, foreign_invoices, agent_documents] }
+        engagement_uuid: { type: string, format: uuid }
+        period: { type: string, description: "YYYY-MM" }
+        label: { type: string }
+    AsistanFileDetail:
+      type: object
+      description: What the intake did (only the fields of the file's kind)
+      properties:
+        receipt_kind: { type: string }
+        receipt_status: { type: string, description: "draft | failed | processing | duplicate" }
+        draft_type: { type: string }
+        draft_uuid: { type: string, format: uuid }
+        bank_status: { type: string, description: "imported | pending | replayed" }
+        bank_lines: { type: integer }
+        bank_inserted: { type: integer }
+        bank_reason: { type: string }
+        invoice_status: { type: string }
+        invoice_total: { type: integer }
+        invoice_added: { type: integer }
+        invoice_duplicate: { type: integer }
+        invoice_failed: { type: integer }
+    AsistanQuestion:
+      type: object
+      required: [code, text, options]
+      properties:
+        code: { type: string, enum: [kind, taxpayer, period] }
+        text: { type: string }
+        options:
+          type: array
+          items:
+            type: object
+            required: [value, label]
+            properties:
+              value: { type: string }
+              label: { type: string }
+    AsistanFileCard:
+      type: object
+      required: [uuid, file_name, size_bytes, kind, category, state, title, note, engagement_uuid, taxpayer_title, period, result_uuid, link, question, count, detail, batch, message_uuid]
+      properties:
+        uuid: { type: string, format: uuid, description: The agent document }
+        file_name: { type: string }
+        size_bytes: { type: integer, format: int64 }
+        kind: { type: string, enum: ["", unknown, payroll, trial_balance, account_plan, foreign_invoice, receipt, bank_statement, e_invoice] }
+        category: { type: string, enum: [z_report, expense, fuel, purchase_invoice, receipt, bank_statement, e_invoice, payroll, trial_balance, account_plan, foreign_invoice, unknown] }
+        state: { type: string, enum: [imported, needs_match, failed, dismissed, duplicate] }
+        title: { type: string, description: "Z raporu · Atlas Gıda · Ekim 2026" }
+        note: { type: string }
+        engagement_uuid: { type: [string, "null"], format: uuid }
+        taxpayer_title: { type: string }
+        period: { type: [string, "null"] }
+        result_uuid: { type: [string, "null"], format: uuid }
+        link: { oneOf: [{ $ref: "#/components/schemas/AsistanLink" }, { type: "null" }] }
+        question: { oneOf: [{ $ref: "#/components/schemas/AsistanQuestion" }, { type: "null" }] }
+        count: { type: integer, description: "Bank movements or invoices added" }
+        detail: { oneOf: [{ $ref: "#/components/schemas/AsistanFileDetail" }, { type: "null" }] }
+        batch: { type: string }
+        message_uuid: { type: string, format: uuid }
+    AsistanListItem:
+      type: object
+      required: [title, subtitle, value, link]
+      properties:
+        title: { type: string }
+        subtitle: { type: string }
+        value: { type: string }
+        link: { oneOf: [{ $ref: "#/components/schemas/AsistanLink" }, { type: "null" }] }
+    AsistanAction:
+      type: object
+      required: [uuid, kind, status, title, summary, items, count, confirm_label, engagement_uuid, taxpayer_title, period, result, link]
+      properties:
+        uuid: { type: string, format: uuid }
+        kind: { type: string, enum: [code_expenses, request_documents] }
+        status: { type: string, enum: [pending, done, failed, cancelled] }
+        title: { type: string }
+        summary: { type: string }
+        items: { type: array, items: { $ref: "#/components/schemas/AsistanListItem" } }
+        count: { type: integer }
+        confirm_label: { type: string }
+        engagement_uuid: { type: string, format: uuid }
+        taxpayer_title: { type: string }
+        period: { type: string }
+        result: { type: string }
+        link: { oneOf: [{ $ref: "#/components/schemas/AsistanLink" }, { type: "null" }] }
+    AsistanStat:
+      type: object
+      required: [label, value, tone]
+      properties:
+        label: { type: string }
+        value: { type: string }
+        tone: { type: string, enum: ["", good, warn, bad, neutral] }
+    AsistanChoice:
+      type: object
+      required: [label, send]
+      properties:
+        label: { type: string }
+        send: { type: string, description: The message the button sends }
+    AsistanCard:
+      type: object
+      required: [type, title]
+      properties:
+        type: { type: string, enum: [stats, list, action, choices] }
+        title: { type: string }
+        stats: { type: array, items: { $ref: "#/components/schemas/AsistanStat" } }
+        items: { type: array, items: { $ref: "#/components/schemas/AsistanListItem" } }
+        more: { type: integer }
+        options: { type: array, items: { $ref: "#/components/schemas/AsistanChoice" } }
+        action: { $ref: "#/components/schemas/AsistanAction" }
+        link: { $ref: "#/components/schemas/AsistanLink" }
+    AsistanMessage:
+      type: object
+      required: [uuid, role, text, created_at, cards, suggestions]
+      properties:
+        uuid: { type: string, format: uuid }
+        role: { type: string, enum: [user, assistant, file] }
+        text: { type: string }
+        created_at: { type: string, format: date-time }
+        batch: { type: string }
+        file: { $ref: "#/components/schemas/AsistanFileCard" }
+        cards: { type: array, items: { $ref: "#/components/schemas/AsistanCard" } }
+        suggestions: { type: array, items: { type: string } }
+        planner: { type: string, enum: [ai, rules] }
+    EnvelopeAsistanConversation:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [items, ai, suggestions]
+          properties:
+            items: { type: array, items: { $ref: "#/components/schemas/AsistanMessage" } }
+            ai: { type: boolean, description: Answers come from the AI provider }
+            suggestions: { type: array, items: { type: string } }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeAsistanAnswer:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [user, reply]
+          properties:
+            user: { $ref: "#/components/schemas/AsistanMessage" }
+            reply: { $ref: "#/components/schemas/AsistanMessage" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeAsistanMessage:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/AsistanMessage" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeAsistanUpload:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [items]
+          properties:
+            items: { type: array, items: { $ref: "#/components/schemas/AsistanFileCard" } }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeAsistanFileCard:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/AsistanFileCard" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeAsistanAction:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data: { $ref: "#/components/schemas/AsistanAction" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    EnvelopeAsistanTaxpayers:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                required: [engagement_uuid, title]
+                properties:
+                  engagement_uuid: { type: string, format: uuid }
+                  title: { type: string }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
     AgentDocument:
       type: object
       required: [uuid, agent_name, folder, file_name, size_bytes, kind, period, status, reason, match_source, engagement_uuid, taxpayer_title, result_uuid, created_at, resolved_at, replayed]
@@ -30944,7 +31459,7 @@ components:
         folder: { type: string }
         file_name: { type: string }
         size_bytes: { type: integer, format: int64 }
-        kind: { type: string, enum: [unknown, payroll, trial_balance, account_plan, foreign_invoice, receipt] }
+        kind: { type: string, enum: [unknown, payroll, trial_balance, account_plan, foreign_invoice, receipt, bank_statement, e_invoice] }
         period: { type: [string, "null"], description: "YYYY-MM" }
         status: { type: string, enum: [needs_match, imported, failed, dismissed] }
         reason: { type: string, description: "Why the file waits or failed (Turkish, for the office)" }
@@ -30955,6 +31470,7 @@ components:
         created_at: { type: string, format: date-time }
         resolved_at: { type: [string, "null"], format: date-time }
         replayed: { type: boolean }
+        detail: { $ref: "#/components/schemas/AsistanFileDetail" }
 
     EnvelopeAgentDocument:
       type: object

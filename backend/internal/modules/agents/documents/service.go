@@ -22,6 +22,7 @@ import (
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/database/db"
 	accountplan "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/accountplan/usecase"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/foreigninvoices"
+	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/invoices/upload"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/payroll"
 	receipts "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/receipts/usecase"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/platform/dbtx"
@@ -112,7 +113,12 @@ type Service struct {
 	foreign ForeignIntake
 	// receipts reads fiş / fatura photos (nil: they wait for the office).
 	receipts ReceiptCapturer
-	log      *slog.Logger
+	// bank and invoices take the chat's statements and e-invoices (nil:
+	// they wait for the office).
+	bank       BankIntake
+	bankFollow BankFollowUp
+	invoices   InvoiceUploader
+	log        *slog.Logger
 }
 
 // New builds the service. pool opens savepoints around each import (an
@@ -151,6 +157,9 @@ type Document struct {
 	ResolvedAt     *time.Time `json:"resolved_at"`
 	// Replayed: the same content came before; the first row is answered.
 	Replayed bool `json:"replayed"`
+	// Detail is what the import said (not stored; set on the request that
+	// imported the file).
+	Detail *Detail `json:"detail,omitempty"`
 }
 
 // UploadInput is one file from the agent.
@@ -218,7 +227,7 @@ func (s *Service) Upload(ctx context.Context, a Actor, in UploadInput) (Document
 	if err != nil {
 		return Document{}, err
 	}
-	row, err = s.process(ctx, a, row, cls.Kind, cls.Period, target, src, in.Data)
+	row, _, err = s.process(ctx, a, row, cls.Kind, cls.Period, target, src, in.Data, importOpt{receiptKind: cls.ReceiptKind})
 	if err != nil {
 		return Document{}, err
 	}
@@ -302,7 +311,7 @@ func (s *Service) ImportForTask(ctx context.Context, in TaskImport) (Document, e
 		o = outcome{status: StatusFailed, reason: reasonNotTrialBalance, period: in.Period,
 			engagementID: pgtype.Int8{Int64: in.Scope.ID, Valid: true}}
 	} else {
-		o = s.importInto(ctx, a, in.Scope, name, in.Kind, in.Period, in.Data)
+		o = s.importInto(ctx, a, in.Scope, name, in.Kind, in.Period, in.Data, importOpt{})
 	}
 	row, err = s.q.SetAgentDocumentOutcome(ctx, db.SetAgentDocumentOutcomeParams{
 		OrganizationID: orgID, ID: row.ID, EngagementID: o.engagementID, Kind: in.Kind,
@@ -352,13 +361,20 @@ type ResolveInput struct {
 	Kind           string    `json:"kind"`
 	// Period "YYYY-MM"; empty keeps the one read from the file.
 	Period string `json:"period"`
+	// ReceiptKind is the receipt capture hint of a receipt (z_report,
+	// fuel_receipt, expense_receipt, purchase_invoice); empty: the read
+	// decides.
+	ReceiptKind string `json:"receipt_kind,omitempty"`
 }
 
 // Resolve imports a waiting (or failed / dismissed) document with the
 // office's engagement, kind and period.
 func (s *Service) Resolve(ctx context.Context, a Actor, id uuid.UUID, in ResolveInput) (Document, error) {
-	if !ValidKind(in.Kind) {
-		return Document{}, fmt.Errorf("%w: kind must be payroll, trial_balance, account_plan, foreign_invoice or receipt", ErrInvalid)
+	if !ValidChatKind(in.Kind) {
+		return Document{}, fmt.Errorf("%w: kind must be payroll, trial_balance, account_plan, foreign_invoice, receipt, bank_statement or e_invoice", ErrInvalid)
+	}
+	if !ValidReceiptKind(in.ReceiptKind) {
+		return Document{}, fmt.Errorf("%w: receipt_kind", ErrInvalid)
 	}
 	in.Period = strings.TrimSpace(in.Period)
 	if in.Period != "" && !accountplan.ValidPeriod(in.Period) {
@@ -392,11 +408,13 @@ func (s *Service) Resolve(ctx context.Context, a Actor, id uuid.UUID, in Resolve
 		return Document{}, fmt.Errorf("agentdocs: read: %w", err)
 	}
 	eng := in.EngagementUUID
-	row, err = s.process(ctx, a, row, in.Kind, period, &eng, MatchOffice, data)
+	row, det, err := s.process(ctx, a, row, in.Kind, period, &eng, MatchOffice, data, importOpt{receiptKind: in.ReceiptKind})
 	if err != nil {
 		return Document{}, err
 	}
-	return s.view(ctx, a.OrganizationID, row, false)
+	d, err := s.view(ctx, a.OrganizationID, row, false)
+	d.Detail = det
+	return d, err
 }
 
 // Dismiss drops a waiting document from the office's list.
@@ -474,6 +492,13 @@ type outcome struct {
 	reason       string
 	result       pgtype.UUID
 	period       string
+	detail       *Detail
+}
+
+// importOpt carries what a kind's import needs besides the file.
+type importOpt struct {
+	// receiptKind is the receipt capture hint ("" = the read decides).
+	receiptKind string
 }
 
 // Reasons shown to the office (Turkish UI text).
@@ -489,8 +514,8 @@ const (
 )
 
 // process imports the file when it can and records the outcome.
-func (s *Service) process(ctx context.Context, a Actor, row db.AgentDocument, kind, period string, eng *uuid.UUID, src string, data []byte) (db.AgentDocument, error) {
-	o := s.decide(ctx, a, row.FileName, kind, period, eng, data)
+func (s *Service) process(ctx context.Context, a Actor, row db.AgentDocument, kind, period string, eng *uuid.UUID, src string, data []byte, opt importOpt) (db.AgentDocument, *Detail, error) {
+	o := s.decide(ctx, a, row.FileName, kind, period, eng, data, opt)
 	if !o.engagementID.Valid {
 		src = ""
 	}
@@ -504,14 +529,14 @@ func (s *Service) process(ctx context.Context, a Actor, row db.AgentDocument, ki
 		ResultUuid: o.result, ResolvedBy: by,
 	})
 	if err != nil {
-		return row, fmt.Errorf("agentdocs: outcome: %w", err)
+		return row, nil, fmt.Errorf("agentdocs: outcome: %w", err)
 	}
-	return out, nil
+	return out, o.detail, nil
 }
 
-func (s *Service) decide(ctx context.Context, a Actor, name, kind, period string, eng *uuid.UUID, data []byte) outcome {
+func (s *Service) decide(ctx context.Context, a Actor, name, kind, period string, eng *uuid.UUID, data []byte, opt importOpt) outcome {
 	o := outcome{status: StatusNeedsMatch, period: period}
-	if !ValidKind(kind) {
+	if !ValidChatKind(kind) {
 		o.reason = reasonUnknownKind
 		return o
 	}
@@ -539,14 +564,18 @@ func (s *Service) decide(ctx context.Context, a Actor, name, kind, period string
 		TaxpayerUUID: acc.TaxpayerUUID, Status: acc.Status, StartedAt: acc.StartedAt, ArchiveUntil: acc.ArchiveUntil,
 		ViaReadAll: !acc.Assigned,
 	}
-	return s.importInto(ctx, a, scope, name, kind, period, data)
+	return s.importInto(ctx, a, scope, name, kind, period, data, opt)
 }
 
 // importInto runs the import of the kind for the engagement and says how it
 // went (imported, or failed with the office's reason).
-func (s *Service) importInto(ctx context.Context, a Actor, scope engagementctx.Scope, name, kind, period string, data []byte) outcome {
+func (s *Service) importInto(ctx context.Context, a Actor, scope engagementctx.Scope, name, kind, period string, data []byte, opt importOpt) outcome {
 	o := outcome{status: StatusNeedsMatch, period: period, engagementID: pgtype.Int8{Int64: scope.ID, Valid: true}}
-	result, gotPeriod, err := s.runImport(ctx, a, scope, name, kind, period, data)
+	det := &Detail{}
+	result, gotPeriod, err := s.runImport(ctx, a, scope, name, kind, period, data, opt, det)
+	if !det.empty() {
+		o.detail = det
+	}
 	if errors.Is(err, errNoImporter) {
 		o.reason = reasonNoImporter
 		return o
@@ -570,7 +599,7 @@ var errNoImporter = errors.New("agentdocs: no importer for the kind")
 
 // runImport calls the import of the kind in a savepoint: a refused import
 // rolls back its own writes only.
-func (s *Service) runImport(ctx context.Context, a Actor, scope engagementctx.Scope, name, kind, period string, data []byte) (uuid.UUID, string, error) {
+func (s *Service) runImport(ctx context.Context, a Actor, scope engagementctx.Scope, name, kind, period string, data []byte, opt importOpt, det *Detail) (uuid.UUID, string, error) {
 	var (
 		result    uuid.UUID
 		gotPeriod string
@@ -622,11 +651,31 @@ func (s *Service) runImport(ctx context.Context, a Actor, scope engagementctx.Sc
 			// Same capture as the mobile app and WhatsApp; the key keeps a
 			// re-resolved file from being read twice.
 			sum := sha256.Sum256(data)
-			v, err := s.receipts.CaptureKeyed(ctx, scope, a.UserID, name, data, "", "agent:"+hex.EncodeToString(sum[:]))
+			v, err := s.receipts.CaptureKeyed(ctx, scope, a.UserID, name, data, opt.receiptKind, "agent:"+hex.EncodeToString(sum[:]))
 			if err != nil {
 				return err
 			}
 			result = v.UUID
+			det.receipt(v, opt.receiptKind)
+		case KindBankStatement:
+			if s.bank == nil {
+				return errNoImporter
+			}
+			r, err := s.importBank(ctx, a, scope, name, data, det)
+			if err != nil {
+				return err
+			}
+			result, gotPeriod = r, det.period
+		case KindEInvoice:
+			if s.invoices == nil {
+				return errNoImporter
+			}
+			job, err := s.invoices.Upload(ctx, scope, a.UserID, name, data)
+			if err != nil {
+				return err
+			}
+			result = job.UUID
+			det.invoice(job)
 		default:
 			return errNoImporter
 		}
@@ -665,6 +714,10 @@ func kindPermission(kind string) string {
 		return rbac.PermTenantAccountPlanWrite
 	case KindReceipt:
 		return rbac.PermTenantReceiptsWrite
+	case KindBankStatement:
+		return rbac.PermTenantBankWrite
+	case KindEInvoice:
+		return rbac.PermTenantInvoicesWrite
 	default:
 		return rbac.PermTenantTaxReturnsWrite
 	}
@@ -679,12 +732,14 @@ func isInputError(err error) bool {
 		accountplan.ErrEmpty, accountplan.ErrInvalid, accountplan.ErrTooLarge, accountplan.ErrUnsupported,
 		foreigninvoices.ErrUnsupported, foreigninvoices.ErrDisabled, foreigninvoices.ErrInvalid,
 		receipts.ErrInvalid,
+		upload.ErrUnsupported, upload.ErrEmpty, upload.ErrTooLarge,
 	} {
 		if errors.Is(err, e) {
 			return true
 		}
 	}
-	return false
+	var be bankError
+	return errors.As(err, &be)
 }
 
 // failReason is the office's text for a refused import.
@@ -708,6 +763,12 @@ func failReason(err error) string {
 		return "Yabancı fatura PDF ya da fotoğraf olmalı."
 	case errors.Is(err, receipts.ErrInvalid):
 		return "Fiş okuma JPEG ya da PNG fotoğrafı (en çok 10 MB) kabul ediyor; dosyayı fotoğraf olarak kaydedin."
+	case errors.Is(err, upload.ErrPDFWithoutUBL):
+		return "PDF'in içinde e-fatura XML'i yok; faturanın XML'ini ya da ZIP'ini bırakın."
+	case errors.Is(err, upload.ErrUnsupported), errors.Is(err, upload.ErrEmpty), errors.Is(err, upload.ErrTooLarge):
+		return "E-fatura dosyası okunamadı; XML ya da ZIP olarak bırakın."
+	case errors.As(err, new(bankError)):
+		return "Ekstre okunamadı ya da içe aktarılamadı; Banka sayfasından elle yükleyip sütunları eşleyin."
 	case errors.Is(err, foreigninvoices.ErrStorageMissing):
 		return "Dosya deposu yapılandırılmamış."
 	}

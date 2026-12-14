@@ -40,6 +40,7 @@ import (
 	aihandler "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai/handler"
 	airepository "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai/repository"
 	archivemodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/archive"
+	asistanmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/asistan"
 	authmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/auth"
 	authhandler "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/auth/handler"
 	"github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/auth/identity"
@@ -824,7 +825,13 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 	agentDocsSvc := agentdocs.New(agentDocsPool(deps.DB), database.QueriesFor(deps.DB), agentDocsStore(deps.Storage),
 		engagementResolver, payrollSvc, accountplanusecase.New(accountplanrepository.New(deps.DB, deps.Queries)), foreignIntake, log).
 		// Fiş / fatura fotoğrafı: mobil ve WhatsApp ile aynı fiş okuma.
-		WithReceipts(receiptsSvc)
+		WithReceipts(receiptsSvc).
+		// HAKAN Asistan: ekstre ve e-fatura da sohbetten aynı içe aktarmalara.
+		WithBank(bankImporter, bankFollowUp).WithInvoices(ublSvc)
+	asistanSvc := asistanmodule.New(database.QueriesFor(deps.DB), asistanmodule.Deps{
+		Docs: agentDocsSvc, Workflow: copilotmodule.NewService(deps.Queries), Receipts: receiptsSvc,
+		Missing: docTasksSvc, VAT: vatSvc, AI: aiSvc, Engagements: engagementResolver, Log: log,
+	})
 	if err := modRouter.Mount(selfRegisteredModules(moduleHandlers{
 		access:   accesshandler.New(stepUpSvc, activityRec),
 		search:   searchhandler.New(searchSvc),
@@ -870,6 +877,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) (*Server, error) {
 		// Ajanın izlediği klasörden Luca bordro dökümü, mizan ve yabancı
 		// fatura PDF'i (#780 e): elle yüklemeyle aynı içe aktarmalar.
 		agentDocs:     agentdocs.NewHandler(agentDocsSvc),
+		asistan:       asistanmodule.NewHandler(asistanSvc),
 		legal:         legalhandler.New(legalSvc),
 		doctasks:      doctasksmodule.NewHandler(docTasksSvc),
 		officedash:    &officedashmodule.Handler{Q: deps.Queries},

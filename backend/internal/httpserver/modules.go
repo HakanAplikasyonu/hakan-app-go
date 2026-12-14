@@ -27,6 +27,7 @@ import (
 	agenttasksmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/agenttasks"
 	aimodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai"
 	aihandler "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/ai/handler"
+	asistanmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/asistan"
 	bankcoverage "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/banking/coverage"
 	copilotmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/copilot"
 	doctasksmodule "github.com/HakanAplikasyonu/hakan-app-go/backend/internal/modules/doctasks"
@@ -88,6 +89,8 @@ type moduleHandlers struct {
 	reports *reportsmodule.Handler
 	// copilot: sıradaki iş akışı ve komut çubuğu (issue #392).
 	copilot *copilotmodule.Handler
+	// asistan: HAKAN Asistan sohbeti ve dosya yönlendirme (#1167).
+	asistan *asistanmodule.Handler
 	agents  *agentshandler.Handler
 	// agentDocs: ajandan gelen Luca dökümleri ve yabancı fatura PDF'leri (#780 e).
 	agentDocs *agentdocs.Handler
@@ -168,6 +171,7 @@ func selfRegisteredModules(h moduleHandlers) []module.Module {
 		summariesmodule.Module{H: h.summaries, Engagements: h.engagements},
 		reportsmodule.Module{H: h.reports, Engagements: h.engagements, Taxpayers: h.taxpayers},
 		copilotmodule.Module{H: h.copilot, Engagements: h.engagements},
+		asistanmodule.Module{H: h.asistan},
 		agentsmodule.Module{H: h.agents, Docs: h.agentDocs},
 		legalmodule.Module{H: h.legal},
 		doctasksmodule.Module{H: h.doctasks, Engagements: h.engagements, Taxpayers: h.taxpayers},
