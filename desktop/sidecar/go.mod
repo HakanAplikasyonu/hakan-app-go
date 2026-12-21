@@ -5,13 +5,13 @@ go 1.26.12
 require (
 	github.com/HakanAplikasyonu/hakan-app-go/backend v0.0.0
 	github.com/centrifugal/centrifuge-go v0.13.0
-	github.com/chromedp/cdproto v0.161.0
-	github.com/chromedp/chromedp v0.24.3
+	github.com/chromedp/cdproto v0.162.1
+	github.com/chromedp/chromedp v0.24.8
 	github.com/furkanmeclis/go-ubltr v0.1.0
 	github.com/microsoft/go-mssqldb v1.12.0
 	github.com/shopspring/decimal v1.6.0
-	golang.org/x/net v0.64.0
-	golang.org/x/text v0.44.0
+	golang.org/x/net v0.65.0
+	golang.org/x/text v0.45.0
 )
 
 require (
@@ -25,7 +25,7 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // indirect
 	github.com/jpillora/backoff v1.0.0 // indirect
 	github.com/lestrrat-go/helium v0.7.0 // indirect
-	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/crypto v0.62.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
